@@ -1,0 +1,61 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      RUNTIME_MODE: native
+      CHAIN_MODE: public_chain
+      RPC_URL: ${RPC_URL:?Set an HTTPS public-chain RPC URL}
+      CHAIN_ID: ${CHAIN_ID:?Set the deployed chain ID}
+      CONTRACT_ADDRESS: ${CONTRACT_ADDRESS:?Set the deployed registry contract address}
+      CHAIN_PRIVATE_KEY: ${CHAIN_PRIVATE_KEY:?Set a funded server-side signer key}
+      DATABASE_PATH: /runtime/veridict.db
+      LIVE_CHECKS: ${LIVE_CHECKS:-true}
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:?Set a valid VirusTotal API key}
+      GROQ_API_KEY: ${GROQ_API_KEY:?Set a valid Groq API key}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      GOOGLE_SAFE_BROWSING_KEY: ${GOOGLE_SAFE_BROWSING_KEY:-}
+      OPENPHISH_CACHE_PATH: /runtime/openphish.txt
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    volumes:
+      - reports:/runtime
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  reports:
